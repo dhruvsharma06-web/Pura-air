@@ -1,0 +1,8 @@
+{
+  "mode": "SMART",
+  "fan": true,
+  "mist": false,
+  "reason": "PM2.5 is rising",
+  "updated_at": "2026-12-02T16:58:30Z",
+  "updated_by": "auto"
+}

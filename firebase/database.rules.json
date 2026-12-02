@@ -1,0 +1,69 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "device_accounts": { ".read": false, ".write": false },
+    "devices": {
+      "$id": {
+        "$other": { ".validate": false },
+
+        "sensors": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === root.child('device_accounts/' + $id).val()",
+          ".validate": "newData.hasChildren()",
+          "co2":        { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000" },
+          "temperature":{ ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 85" },
+          "humidity":   { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "pm1":        { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+          "pm25":       { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+          "pm10":       { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2000" },
+          "mq135_raw":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4095" },
+          "counter":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "timestamp":  { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "$other": { ".validate": false }
+        },
+
+        "state": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === root.child('device_accounts/' + $id).val()",
+          ".validate": "newData.hasChildren()",
+          "co2":        { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000" },
+          "temperature":{ ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 85" },
+          "humidity":   { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "pm1":        { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+          "pm25":       { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+          "pm10":       { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2000" },
+          "mq135_raw":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4095" },
+          "counter":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "timestamp":  { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "fan":        { ".validate": "newData.isBoolean()" },
+          "mist":       { ".validate": "newData.isBoolean()" },
+          "mode":       { ".validate": "newData.isString() && (newData.val() === 'ECO' || newData.val() === 'POWER' || newData.val() === 'SMART')" },
+          "$other": { ".validate": false }
+        },
+
+        "status": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === root.child('device_accounts/' + $id).val()",
+          ".validate": "newData.hasChildren()",
+          "online":   { ".validate": "newData.isBoolean()" },
+          "lastSeen": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "firmware": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
+          "$other": { ".validate": false }
+        },
+
+        "controls": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === root.child('device_accounts/' + $id).val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === root.child('device_accounts/' + $id).val()",
+          ".validate": "newData.hasChildren(['mode', 'source', 'updated_at'])",
+          "mode":       { ".validate": "newData.isString() && (newData.val() === 'ECO' || newData.val() === 'POWER' || newData.val() === 'SMART')" },
+          "source":     { ".validate": "newData.val() === 'device'" },
+          "updated_at": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "$other": { ".validate": false }
+        },
+
+        "forecast": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === root.child('device_accounts/' + $id).val()",
+          ".write": false
+        }
+      }
+    }
+  }
+}
