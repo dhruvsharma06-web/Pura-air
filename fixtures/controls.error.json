@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "INVALID_INPUT",
+    "message": "The request is not valid",
+    "details": [
+      {
+        "field": "fan",
+        "reason": "fan and mist are required for MANUAL"
+      }
+    ]
+  }
+}

@@ -1,0 +1,376 @@
+{
+ "model": "cz-1.0.0",
+ "labels": [
+  "normal",
+  "cooking",
+  "smoke",
+  "dust"
+ ],
+ "data": {
+  "dev": {
+   "A1": {
+    "cooking": 0,
+    "dust": 0,
+    "normal": 2,
+    "smoke": 0
+   },
+   "A7": {
+    "cooking": 3,
+    "dust": 0,
+    "normal": 0,
+    "smoke": 0
+   },
+   "H1": {
+    "cooking": 405,
+    "dust": 44,
+    "normal": 732,
+    "smoke": 115
+   },
+   "H13": {
+    "cooking": 4,
+    "dust": 0,
+    "normal": 0,
+    "smoke": 0
+   },
+   "H2": {
+    "cooking": 92,
+    "dust": 2,
+    "normal": 186,
+    "smoke": 2
+   },
+   "H8": {
+    "cooking": 233,
+    "dust": 10,
+    "normal": 725,
+    "smoke": 33
+   },
+   "H9": {
+    "cooking": 12,
+    "dust": 0,
+    "normal": 105,
+    "smoke": 0
+   },
+   "R1": {
+    "cooking": 0,
+    "dust": 0,
+    "normal": 14,
+    "smoke": 0
+   },
+   "R2": {
+    "cooking": 0,
+    "dust": 0,
+    "normal": 2,
+    "smoke": 0
+   }
+  },
+  "test": {
+   "A3": {
+    "cooking": 0,
+    "dust": 0,
+    "normal": 8,
+    "smoke": 0
+   },
+   "A6": {
+    "cooking": 0,
+    "dust": 0,
+    "normal": 12,
+    "smoke": 0
+   },
+   "H12": {
+    "cooking": 21,
+    "dust": 0,
+    "normal": 14,
+    "smoke": 0
+   },
+   "H3": {
+    "cooking": 49,
+    "dust": 1,
+    "normal": 181,
+    "smoke": 4
+   },
+   "H7": {
+    "cooking": 48,
+    "dust": 0,
+    "normal": 128,
+    "smoke": 0
+   },
+   "R3": {
+    "cooking": 0,
+    "dust": 0,
+    "normal": 3,
+    "smoke": 0
+   }
+  }
+ },
+ "A_new_home": {
+  "units": 2703,
+  "accuracy": 0.6770255271920089,
+  "macro_f1_present_classes": 0.4015111884246411,
+  "balanced_accuracy": 0.40475783882705546,
+  "per_class": {
+   "normal": {
+    "precision": 0.7982404692082111,
+    "recall": 0.778604118993135,
+    "f1": 0.7883000289603244,
+    "n": 1748,
+    "avg_precision": 0.7544397125651541
+   },
+   "cooking": {
+    "precision": 0.5372781065088758,
+    "recall": 0.6061415220293725,
+    "f1": 0.5696361355081556,
+    "n": 749,
+    "avg_precision": 0.597414253449089
+   },
+   "smoke": {
+    "precision": 0.029411764705882353,
+    "recall": 0.02,
+    "f1": 0.023809523809523808,
+    "n": 150,
+    "avg_precision": 0.044094048019270596
+   },
+   "dust": {
+    "precision": 0.23529411764705882,
+    "recall": 0.21428571428571427,
+    "f1": 0.22429906542056074,
+    "n": 56,
+    "avg_precision": 0.21667120846780563
+   }
+  },
+  "confusion_rows_true": [
+   [
+    1361,
+    297,
+    87,
+    3
+   ],
+   [
+    249,
+    454,
+    11,
+    35
+   ],
+   [
+    89,
+    57,
+    3,
+    1
+   ],
+   [
+    6,
+    37,
+    1,
+    12
+   ]
+  ],
+  "activity_vs_quiet_f1": 0.6257040450588838
+ },
+ "B_known_home_new_days": {
+  "units": 2721,
+  "accuracy": 0.7478868063212054,
+  "macro_f1_present_classes": 0.5287974932160107,
+  "balanced_accuracy": 0.5284521056387754,
+  "per_class": {
+   "normal": {
+    "precision": 0.8489702517162472,
+    "recall": 0.840317100792752,
+    "f1": 0.8446215139442231,
+    "n": 1766,
+    "avg_precision": 0.9015617085853835
+   },
+   "cooking": {
+    "precision": 0.6314432989690721,
+    "recall": 0.6542056074766355,
+    "f1": 0.6426229508196721,
+    "n": 749,
+    "avg_precision": 0.7262718415190692
+   },
+   "smoke": {
+    "precision": 0.2978723404255319,
+    "recall": 0.28,
+    "f1": 0.28865979381443296,
+    "n": 150,
+    "avg_precision": 0.27018763591048695
+   },
+   "dust": {
+    "precision": 0.3392857142857143,
+    "recall": 0.3392857142857143,
+    "f1": 0.3392857142857143,
+    "n": 56,
+    "avg_precision": 0.3596239694234072
+   }
+  },
+  "confusion_rows_true": [
+   [
+    1484,
+    196,
+    75,
+    11
+   ],
+   [
+    212,
+    490,
+    24,
+    23
+   ],
+   [
+    46,
+    59,
+    42,
+    3
+   ],
+   [
+    6,
+    31,
+    0,
+    19
+   ]
+  ],
+  "activity_vs_quiet_f1": 0.716804979253112
+ },
+ "thresholds": {
+  "cooking": 0.81,
+  "smoke": 1.1,
+  "dust": 1.1
+ },
+ "named_A_tuned_here": {
+  "rises": 2703,
+  "named": 435,
+  "right_when_named": 0.7034482758620689,
+  "share_of_cooking_named": 0.40854472630173566,
+  "by_name": {
+   "cooking": {
+    "n": 435,
+    "right": 0.7034482758620689
+   },
+   "smoke": {
+    "n": 0,
+    "right": null
+   },
+   "dust": {
+    "n": 0,
+    "right": null
+   }
+  }
+ },
+ "named_B": {
+  "rises": 2721,
+  "named": 353,
+  "right_when_named": 0.8385269121813032,
+  "share_of_cooking_named": 0.3951935914552737,
+  "by_name": {
+   "cooking": {
+    "n": 353,
+    "right": 0.8385269121813032
+   },
+   "smoke": {
+    "n": 0,
+    "right": null
+   },
+   "dust": {
+    "n": 0,
+    "right": null
+   }
+  }
+ },
+ "C_test_homes": {
+  "units": 469,
+  "accuracy": 0.7014925373134329,
+  "macro_f1_present_classes": 0.3490392133510768,
+  "balanced_accuracy": 0.3815151366709121,
+  "per_class": {
+   "normal": {
+    "precision": 0.9377593360995851,
+    "recall": 0.653179190751445,
+    "f1": 0.7700170357751278,
+    "n": 346,
+    "avg_precision": 0.9304086515369552
+   },
+   "cooking": {
+    "precision": 0.4881516587677725,
+    "recall": 0.8728813559322034,
+    "f1": 0.6261398176291794,
+    "n": 118,
+    "avg_precision": 0.5650854635996283
+   },
+   "smoke": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "n": 4,
+    "avg_precision": 0.009913333464175434
+   },
+   "dust": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "n": 1,
+    "avg_precision": 0.007462686567164179
+   }
+  },
+  "confusion_rows_true": [
+   [
+    226,
+    104,
+    6,
+    10
+   ],
+   [
+    14,
+    103,
+    1,
+    0
+   ],
+   [
+    1,
+    3,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    0,
+    0
+   ]
+  ],
+  "activity_vs_quiet_f1": 0.6153846153846154
+ },
+ "named_C_test_homes": {
+  "rises": 469,
+  "named": 91,
+  "right_when_named": 0.6153846153846154,
+  "share_of_cooking_named": 0.4745762711864407,
+  "by_name": {
+   "cooking": {
+    "n": 91,
+    "right": 0.6153846153846154
+   },
+   "smoke": {
+    "n": 0,
+    "right": null
+   },
+   "dust": {
+    "n": 0,
+    "right": null
+   }
+  }
+ },
+ "baseline_always_normal_accuracy": {
+  "A": 0.6466888642249352
+ },
+ "top_features": [
+  "hr_cos",
+  "hr_sin",
+  "co2_d60",
+  "fine1",
+  "pm_std120",
+  "pm_std30",
+  "pm_std60",
+  "coarse",
+  "h_dev60",
+  "pm_std10",
+  "fine2",
+  "t_d60"
+ ]
+}

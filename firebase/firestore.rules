@@ -1,0 +1,96 @@
+rules_version = '2';
+// Pura Air. All data writes come from the Admin SDK (server), which bypasses rules.
+// Clients: read-only, except their own small profile and push tokens.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Real (non-anonymous) signed-in user.
+    function authed() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function isSelf(uid) {
+      return authed() && request.auth.uid == uid;
+    }
+    function isMember(deviceId) {
+      return authed()
+        && exists(/databases/$(database)/documents/devices/$(deviceId))
+        && request.auth.uid in
+           get(/databases/$(database)/documents/devices/$(deviceId)).data.member_uids;
+    }
+
+    // ---- Devices: members read only. No client writes. ----
+    match /devices/{deviceId} {
+      // Covers get and list. A list query must filter on
+      // member_uids array-contains <own uid>, or it is denied.
+      allow read: if authed() && request.auth.uid in resource.data.member_uids;
+      allow write: if false;
+
+      match /live/{doc} {
+        allow read: if isMember(deviceId);
+        allow write: if false;
+      }
+      match /history/{doc} {
+        allow read: if isMember(deviceId);
+        allow write: if false;
+      }
+      match /{other=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // ---- Users ----
+    match /users/{uid} {
+      allow read: if isSelf(uid);
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['display_name', 'created_at'])
+        && request.resource.data.keys().hasAll(['display_name', 'created_at'])
+        && request.resource.data.display_name is string
+        && request.resource.data.display_name.size() >= 1
+        && request.resource.data.display_name.size() <= 40
+        && request.resource.data.created_at is timestamp;
+      allow update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['display_name', 'created_at'])
+        && request.resource.data.display_name is string
+        && request.resource.data.display_name.size() >= 1
+        && request.resource.data.display_name.size() <= 40
+        && request.resource.data.created_at == resource.data.created_at;
+      allow delete: if false;
+
+      match /tokens/{tokenId} {
+        allow read: if isSelf(uid);
+        allow create, update: if isSelf(uid)
+          && tokenId.size() >= 1 && tokenId.size() <= 200
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'updated_at'])
+          && request.resource.data.keys().hasAll(['token', 'platform', 'updated_at'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() >= 20
+          && request.resource.data.token.size() <= 4096
+          && request.resource.data.platform in ['android', 'ios', 'web']
+          && request.resource.data.updated_at is timestamp;
+        allow delete: if isSelf(uid);
+      }
+
+      match /events/{id} {
+        allow read: if isSelf(uid);
+        allow write: if false;
+      }
+
+      match /settings/{doc} {
+        allow read: if isSelf(uid);
+        allow write: if false;
+      }
+
+      match /{other=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // Server only.
+    match /device_secrets/{doc=**} { allow read, write: if false; }
+    match /share_codes/{doc=**}    { allow read, write: if false; }
+
+    // Deny by default.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

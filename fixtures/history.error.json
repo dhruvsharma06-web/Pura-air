@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "INVALID_INPUT",
+    "message": "range must be 1h, 24h or 7d",
+    "details": [
+      {
+        "field": "range",
+        "reason": "must be 1h, 24h or 7d"
+      }
+    ]
+  }
+}

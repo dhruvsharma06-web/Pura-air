@@ -1,0 +1,21 @@
+{
+  "device_id": "PA-002",
+  "name": "Living room",
+  "room": "living",
+  "online": false,
+  "last_seen": null,
+  "role": "owner",
+  "source": "device",
+  "reading": null,
+  "aqi": null,
+  "forecast": null,
+  "cause": null,
+  "controls": {
+    "mode": "SMART",
+    "fan": false,
+    "mist": false,
+    "reason": "Waiting for first reading",
+    "updated_at": "2026-12-02T16:30:00Z",
+    "updated_by": "auto"
+  }
+}

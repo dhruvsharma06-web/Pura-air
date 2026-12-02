@@ -1,0 +1,5 @@
+{
+  "range": "24h",
+  "bucket_s": 300,
+  "points": []
+}

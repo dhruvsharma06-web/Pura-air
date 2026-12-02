@@ -1,0 +1,60 @@
+{
+  "range": "24h",
+  "bucket_s": 300,
+  "points": [
+    {
+      "ts": "2026-12-02T16:30:00Z",
+      "pm25": 30.1,
+      "pm10": 47.0,
+      "aqi": 50,
+      "co2_ppm": 720,
+      "temperature_c": 28.1,
+      "humidity_pct": 62.0
+    },
+    {
+      "ts": "2026-12-02T16:35:00Z",
+      "pm25": 31.4,
+      "pm10": 49.5,
+      "aqi": 52,
+      "co2_ppm": 735,
+      "temperature_c": 28.2,
+      "humidity_pct": 62.5
+    },
+    {
+      "ts": "2026-12-02T16:40:00Z",
+      "pm25": 36.8,
+      "pm10": 55.0,
+      "aqi": 61,
+      "co2_ppm": 790,
+      "temperature_c": 28.3,
+      "humidity_pct": 63.0
+    },
+    {
+      "ts": "2026-12-02T16:45:00Z",
+      "pm25": 44.0,
+      "pm10": 70.2,
+      "aqi": 73,
+      "co2_ppm": 860,
+      "temperature_c": 28.5,
+      "humidity_pct": 64.1
+    },
+    {
+      "ts": "2026-12-02T16:50:00Z",
+      "pm25": 38.2,
+      "pm10": 60.0,
+      "aqi": 64,
+      "co2_ppm": 810,
+      "temperature_c": 28.4,
+      "humidity_pct": 63.5
+    },
+    {
+      "ts": "2026-12-02T16:55:00Z",
+      "pm25": 34.2,
+      "pm10": 52.0,
+      "aqi": 57,
+      "co2_ppm": 720,
+      "temperature_c": 28.4,
+      "humidity_pct": 63.0
+    }
+  ]
+}
