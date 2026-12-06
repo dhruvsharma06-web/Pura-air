@@ -186,3 +186,24 @@ def test_retention_job(env: Env, auth_a: dict[str, str]) -> None:
     assert out["readings"] == 1
     rows = env.store.recent_readings(dev.id, env.clock() - timedelta(days=60), env.clock())
     assert [r["pm25"] for r in rows] == [21]
+
+
+def test_failed_offline_emit_is_retried_and_does_not_stop_the_loop(make_env: Any, auth_a: dict[str, str]) -> None:
+    env: Env = make_env()
+    d1, d2 = owned(env, auth_a), owned(env, auth_a)
+    ev = env.app.state.event_service
+    send(env, d1, 20)
+    send(env, d2, 20)
+    env.clock.advance(seconds=121)
+    real = ev._emit
+
+    async def flaky(uid: str, dev: Any, *a: Any, **k: Any) -> Any:
+        if dev.id == min(d1.id, d2.id):
+            raise RuntimeError("firestore down")
+        return await real(uid, dev, *a, **k)
+
+    ev._emit = flaky
+    assert env.client.portal.call(ev.check_offline) == 1  # type: ignore[union-attr]  # the other device still flagged
+    ev._emit = real
+    assert env.client.portal.call(ev.check_offline) == 1  # type: ignore[union-attr]  # failed one retried
+    assert len(events(env, kind="offline")) == 2

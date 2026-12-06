@@ -32,7 +32,7 @@ In firebase mode with `FIREBASE_DATABASE_URL` set, `RtdbBridge` (`services/rtdb_
 
 - It uses a change in `counter` as proof of life. The device `timestamp` is time since boot, so the bridge uses server time. `status.online` is not trusted.
 - It maps readings into the same ingest service as HTTP.
-- It writes `controls/mode` and a `forecast` node that the device reads in SMART mode.
+- It writes `state/mode` (shared with the device both ways) and a `forecast` node that the device reads in SMART mode.
 - MANUAL from the app is sent as mode SMART with the user's fan and mist in the forecast node, because the firmware has no MANUAL.
 - A mode change on the device screen is read back as `updated_by: device`.
 

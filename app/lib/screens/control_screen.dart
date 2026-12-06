@@ -49,14 +49,14 @@ class ControlScreen extends ConsumerWidget {
               Expanded(
                 child: _ModeTile(
                     mode: row[0],
-                    active: c.mode == row[0],
+                    active: s.modeNow == row[0],
                     onTap: () => pick(row[0])),
               ),
               gutter,
               Expanded(
                 child: _ModeTile(
                     mode: row[1],
-                    active: c.mode == row[1],
+                    active: s.modeNow == row[1],
                     onTap: () => pick(row[1])),
               ),
             ],
@@ -72,8 +72,8 @@ class ControlScreen extends ConsumerWidget {
               child: _Output(
                 name: 'Fan',
                 on: c.fan,
-                note: c.fan ? 'Cleaning' : 'Resting',
-                art: _SpinningFan(on: c.fan && s.online),
+                note: _note(s.liveReport?.fan, c.fan, c.fan ? 'Cleaning' : 'Resting'),
+                art: _SpinningFan(on: s.fanNow && s.online),
                 onChanged: (v) => act.setControls(s.deviceId, fan: v),
               ),
             ),
@@ -82,10 +82,13 @@ class ControlScreen extends ConsumerWidget {
               child: _Output(
                 name: 'Mist',
                 on: c.mist,
-                note: s.reading?.humidityPct == null
-                    ? (c.mist ? 'Misting' : 'Off')
-                    : 'Room at ${s.reading!.humidityPct!.round()}%',
-                art: _Symbol(PhosphorIconsRegular.drop, on: c.mist),
+                note: _note(
+                    s.liveReport?.mist,
+                    c.mist,
+                    s.reading?.humidityPct == null
+                        ? (c.mist ? 'Misting' : 'Off')
+                        : 'Room at ${s.reading!.humidityPct!.round()}%'),
+                art: _Symbol(PhosphorIconsRegular.drop, on: s.mistNow),
                 onChanged: (v) => act.setControls(s.deviceId, mist: v),
               ),
             ),
@@ -105,6 +108,32 @@ class ControlScreen extends ConsumerWidget {
   }
 }
 
+/// Tile note: says what the purifier really does when that differs from the
+/// switch (which shows what was asked for).
+String _note(bool? reported, bool asked, String usual) =>
+    reported == null || reported == asked
+        ? usual
+        : 'Purifier still ${reported ? 'on' : 'off'}';
+
+/// What to say while the unit has not done what was asked yet. It picks up a
+/// new mode in about 3 s and reports its relays every 5 s.
+String _waitingText(Snapshot s, Reported r) {
+  final shows = '${r.mode == null ? '' : '${modeName(ControlMode.parse(r.mode))} mode, '}'
+      '${_relays(r.fan, r.mist)}';
+  final asked = s.controls.updatedAt;
+  final waited = asked == null ? Duration.zero : r.at.difference(asked);
+  if (waited < const Duration(seconds: 15)) return 'Sending to the purifier. It shows $shows.';
+  return 'The purifier has not switched yet. It shows $shows. '
+      'Check that it is on and connected to Wi-Fi.';
+}
+
+String _relays(bool fan, bool mist) => switch ((fan, mist)) {
+      (true, true) => 'fan and mist on',
+      (true, false) => 'fan on, mist off',
+      (false, true) => 'fan off, mist on',
+      _ => 'fan and mist off',
+    };
+
 String modeName(ControlMode m) => switch (m) {
       ControlMode.smart => 'Smart',
       ControlMode.eco => 'Eco',
@@ -120,9 +149,11 @@ class _Now extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = s.controls;
+    final r = s.liveReport;
     final eta = s.forecast?.threshold?.etaMin;
     final limit = s.forecast?.threshold?.aqi;
-    final line = switch ((c.fan, c.mist)) {
+    // The headline is what the purifier really does when it tells us.
+    final line = switch ((s.fanNow, s.mistNow)) {
       (true, true) => 'Fan and mist are on',
       (true, false) => 'Fan is on',
       (false, true) => 'Mist is on',
@@ -144,6 +175,16 @@ class _Now extends StatelessWidget {
             const SizedBox(height: Gap.xs),
             Text(pending ? 'Saving your choice' : why,
                 style: context.type.bodyMedium),
+            if (r != null) ...[
+              const SizedBox(height: Gap.s),
+              Text(
+                s.awaitingDevice
+                    ? _waitingText(s, r)
+                    : 'Confirmed by the purifier'
+                        '${r.mode == null ? '' : ': ${modeName(ControlMode.parse(r.mode))} mode'}.',
+                style: context.type.labelLarge,
+              ),
+            ],
             if (eta != null && limit != null && eta > 0) ...[
               const SizedBox(height: Gap.s),
               Text(

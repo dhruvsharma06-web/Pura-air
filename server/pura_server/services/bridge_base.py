@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class DeviceBridge(Protocol):
@@ -12,6 +12,12 @@ class DeviceBridge(Protocol):
     async def poll_once(self) -> int:
         """Read new samples from the hardware channel. Returns the number of readings ingested."""
 
+    def reported(self, device_id: str) -> dict[str, Any] | None:
+        """What the hardware itself last said its relays are doing, or None when unknown."""
+
+    async def close(self) -> None:
+        """Leave the hardware in a safe state when the server stops. Best effort."""
+
 
 class NullBridge:
     async def push(self, device_id: str) -> None:
@@ -19,3 +25,9 @@ class NullBridge:
 
     async def poll_once(self) -> int:
         return 0
+
+    def reported(self, device_id: str) -> dict[str, Any] | None:
+        return None
+
+    async def close(self) -> None:
+        return None

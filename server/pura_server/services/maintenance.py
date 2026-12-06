@@ -40,5 +40,5 @@ def start_jobs(svc: Services, events: EventService) -> list[asyncio.Task[None]]:
         loop.create_task(_loop("retention", 6 * 3600, lambda: run_retention(svc))),
     ]
     if not isinstance(svc.bridge, NullBridge):
-        tasks.append(loop.create_task(_loop("bridge", 5, svc.bridge.poll_once)))
+        tasks.append(loop.create_task(_loop("bridge", svc.settings.bridge_poll_s, svc.bridge.poll_once)))
     return tasks

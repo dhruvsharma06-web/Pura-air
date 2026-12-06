@@ -141,20 +141,26 @@ class EventService:
         """Background job: flag devices silent for 120 s. Returns number of devices flagged."""
         now = self.svc.clock()
         devices = await self.svc.io(self.svc.store.find_newly_offline, now - OFFLINE_AFTER)
+        flagged = 0
         for dev in devices:
-            await self.svc.io(self.svc.store.set_offline_notified, dev.id, True)
-            pending = []
-            for uid in dev.member_uids:
-                prefs = await self.prefs(uid)
-                if prefs["enabled"] and prefs["offline"]:
-                    ev = await self._emit(
-                        uid,
-                        dev,
-                        "offline",
-                        f"{dev.name} is offline",
-                        "No data for over 2 minutes. Check power and Wi-Fi.",
-                        now,
-                    )
-                    pending.append((uid, ev))
-            self.push_later(pending)
-        return len(devices)
+            try:
+                pending = []
+                for uid in dev.member_uids:
+                    prefs = await self.prefs(uid)
+                    if prefs["enabled"] and prefs["offline"]:
+                        ev = await self._emit(
+                            uid,
+                            dev,
+                            "offline",
+                            f"{dev.name} is offline",
+                            "No data for over 2 minutes. Check power and Wi-Fi.",
+                            now,
+                        )
+                        pending.append((uid, ev))
+                # Flag only after the events exist: a failed emit is retried on the next run.
+                await self.svc.io(self.svc.store.set_offline_notified, dev.id, True)
+                self.push_later(pending)
+                flagged += 1
+            except Exception:
+                log.exception("offline check failed", extra={"device_id": dev.id})
+        return flagged

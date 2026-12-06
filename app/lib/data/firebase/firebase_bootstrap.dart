@@ -25,8 +25,9 @@ Future<FirebaseInitResult> initFirebase({
   Future<void> Function(FirebaseOptions options)? initializer,
 }) async {
   final cfg = config ?? FirebaseConfig.fromEnvironment();
-  if (!cfg.isComplete)
+  if (!cfg.isComplete) {
     return FirebaseInitResult.failed(missingConfigMessage(cfg.missing));
+  }
   try {
     final init = initializer ?? (o) => Firebase.initializeApp(options: o);
     await init(cfg.toOptions());

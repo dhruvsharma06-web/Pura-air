@@ -32,8 +32,8 @@ Hardware: ESP32 x2, PMS7003 (PM1/2.5/10), SCD40 (CO2, temperature, humidity), MQ
 Realtime Database, every 5 s the device writes devices/{id}/sensors {co2,temperature,humidity,pm1,pm25,pm10,mq135_raw,counter,timestamp},
 devices/{id}/state (same + fan,mist,mode), devices/{id}/status {online,lastSeen,firmware}.
 `timestamp`, `lastSeen`, `last_updated` are millis() since boot, NOT epoch: the bridge uses server time, and uses `counter` change (reset allowed) as proof of life. status.online is never trusted.
-The device reads devices/{id}/controls/mode (ECO|POWER|SMART) and, in SMART, devices/{id}/forecast {aqi_10min,aqi_30min,calculated_at,fan,mist}.
-MANUAL from the app = bridge writes controls/mode "SMART" and puts the user's fan/mist in the forecast node. A mode change made on the device screen (controls.source=="device") becomes updated_by "device".
+The mode is shared both ways at devices/{id}/state/mode (ECO|POWER|SMART). The bridge writes it when the app changes the mode; the device polls it every 3 s and switches. A change on the device's screen is written there by the device, and the bridge adopts it (updated_by "device"). In SMART the device reads devices/{id}/forecast {fan,mist,...} every 5 s.
+MANUAL from the app = bridge writes state/mode "SMART" and puts the user's fan/mist in the forecast node (written before the mode).
 Bridge maps readings into the same service as HTTP ingest. Local interface `DeviceBridge` with RtdbBridge and NullBridge.
 
 ## Snapshot (the core object)
@@ -47,9 +47,13 @@ Bridge maps readings into the same service as HTTP ingest. Local interface `Devi
    "points":[{"horizon_min":10,"pm25":36.1,"pm25_low":30.0,"pm25_high":43.2,"aqi":60}, {30...}, {60...}]},
  "cause":{"label":"cooking","confidence":0.81,"uncertain":false,"model_version":"cz-1.0.0",
    "probabilities":{"normal":0.05,"cooking":0.81,"smoke":0.08,"dust":0.03,"outdoor":0.03},"explanation":"PM2.5 and CO2 rose together in 6 min"},
- "controls":{"mode":"SMART|ECO|POWER|MANUAL","fan":true,"mist":false,"reason":"PM2.5 is rising","updated_at":"...","updated_by":"auto|user|device"}
+ "controls":{"mode":"SMART|ECO|POWER|MANUAL","fan":true,"mist":false,"reason":"PM2.5 is rising","updated_at":"...","updated_by":"auto|user|device"},
+ "reported":{"fan":false,"mist":false,"mode":"SMART|ECO|POWER|null","at":"..."}
 }
-Any of reading, aqi, forecast, cause may be null (not enough data). Sub-fields pm1,temperature_c,humidity_pct,co2_ppm,gas_raw may be null.
+Any of reading, aqi, forecast, cause may be null (not enough data).
+`controls` is what was asked for; `reported` is what the hardware itself says its relays are doing (from devices/{id}/state,
+read by the bridge, refreshed with each reading). `reported` is null for simulators and HTTP devices, and until the bridge
+has seen the device alive since the server started. The app trusts it only while `online`. Sub-fields pm1,temperature_c,humidity_pct,co2_ppm,gas_raw may be null.
 online = last_seen within 120 s. cause labels: normal, cooking, smoke, dust, outdoor.
 Hardware truth: fan and mist are on/off relays. ECO = fan on, mist off. POWER = fan on, mist on. SMART = engine.decide chooses. MANUAL = the user chooses fan and mist.
 uncertain=true when confidence < threshold in the model file; the UI then shows "Not sure yet".

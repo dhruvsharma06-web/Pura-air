@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_TOKEN_LEN = 24
@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     local_dev_uid_2: str | None = None
     firebase_credentials_path: str | None = None
     firebase_database_url: str | None = None  # Realtime Database, enables the hardware bridge
+    # How often the bridge reads the device (it writes every 5 s). Lower = fresher readings, more RTDB reads.
+    bridge_poll_s: float = Field(default=2.0, ge=0.5, le=60)
     use_mock_ai: bool = False
     models_dir: str = str(_REPO_ROOT / "ai" / "models")
     cors_origins: str = ""

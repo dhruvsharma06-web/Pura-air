@@ -1,15 +1,4 @@
 {
-  "indexes": [
-    {
-      "collectionGroup": "history",
-      "queryScope": "COLLECTION",
-      "fields": [{ "fieldPath": "ts", "order": "DESCENDING" }]
-    },
-    {
-      "collectionGroup": "events",
-      "queryScope": "COLLECTION",
-      "fields": [{ "fieldPath": "ts", "order": "DESCENDING" }]
-    }
-  ],
+  "indexes": [],
   "fieldOverrides": []
 }

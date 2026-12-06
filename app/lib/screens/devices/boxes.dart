@@ -62,10 +62,10 @@ class _AlertsBoxState extends ConsumerState<AlertsBox> {
 
   Future<void> _save(AlertPrefs next) async {
     setState(() => _error = null);
-    final ok = await ref.read(alertsProvider.notifier).save(next);
+    final notifier = ref.read(alertsProvider.notifier);
+    final ok = await notifier.save(next);
     if (!ok && mounted) {
-      final e = ref.read(actionErrorProvider);
-      ref.read(actionErrorProvider.notifier).clear();
+      final e = notifier.lastError;
       setState(() => _error =
           'Could not save. ${e == null ? 'Please try again.' : e.friendlyMessage}');
     }

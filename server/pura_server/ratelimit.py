@@ -15,6 +15,7 @@ class Limits:
     user_per_min: int = 120
     claim_per_min: int = 5
     ingest_fail_per_min: int = 30
+    ingest_fail_ip_per_min: int = 90  # all device ids together: unknown ids must not drain cloud reads
     auth_fail_per_min: int = 30
     join_fail_ip_per_min: int = 20
     join_fail_global_per_min: int = 200

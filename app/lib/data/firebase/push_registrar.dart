@@ -62,11 +62,10 @@ class FcmMessaging implements PushMessaging {
 /// PUT / DELETE /api/v1/me/push-token with the user's bearer token.
 class HttpPushApi implements PushApi {
   HttpPushApi({
-    required AuthTokenProvider tokens,
+    required this._tokens,
     String? baseUrl,
     http.Client? client,
-  }) : _tokens = tokens,
-       _base = _normalize(baseUrl ?? kApiUrl),
+  }) : _base = _normalize(baseUrl ?? kApiUrl),
        _client = client ?? http.Client();
 
   final AuthTokenProvider _tokens;
@@ -90,8 +89,9 @@ class HttpPushApi implements PushApi {
     final res = await http.Response.fromStream(
       await _client.send(req).timeout(const Duration(seconds: 10)),
     );
-    if (res.statusCode >= 400)
+    if (res.statusCode >= 400) {
       throw StateError('push-token $method -> ${res.statusCode}');
+    }
   }
 
   @override
@@ -105,10 +105,9 @@ class HttpPushApi implements PushApi {
 class PushRegistrar {
   PushRegistrar({
     required PushMessaging messaging,
-    required PushApi api,
+    required this._api,
     void Function(String message)? log,
   }) : _fm = messaging,
-       _api = api,
        _log = log ?? ((m) => debugPrint(m));
 
   final PushMessaging _fm;

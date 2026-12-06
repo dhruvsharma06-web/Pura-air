@@ -30,12 +30,10 @@ String mapFirebaseAuthCode(String code) => switch (code) {
 
 class FirebaseAuthService implements AuthService {
   FirebaseAuthService({
-    required AuthBackend backend,
-    required GoogleIdTokenSource google,
-    PushRegistrar? push,
-  }) : _backend = backend,
-       _google = google,
-       _push = push {
+    required this._backend,
+    required this._google,
+    this._push,
+  }) {
     _lastUid = _backend.currentUser?.uid;
     _sub = _backend.userChanges.listen(_onUser, onError: (_) {});
     if (_lastUid != null) _registerPush();
@@ -115,8 +113,9 @@ class FirebaseAuthService implements AuthService {
   @override
   Future<void> signInGoogle() => _guard(() async {
     final idToken = await _google.signIn();
-    if (idToken == null || idToken.isEmpty)
+    if (idToken == null || idToken.isEmpty) {
       throw const AuthException('cancelled');
+    }
     await _backend.signInWithGoogleIdToken(idToken);
   });
 

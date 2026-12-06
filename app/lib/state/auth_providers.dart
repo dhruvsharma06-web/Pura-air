@@ -32,8 +32,9 @@ final Provider<AuthTokenProvider> firebaseTokenProviderProvider = Provider<AuthT
 
 /// Override with a real service when accounts are enabled.
 final Provider<AuthService> authServiceProvider = Provider<AuthService>((ref) {
-  if (ref.watch(backendModeProvider) != BackendMode.firebase)
+  if (ref.watch(backendModeProvider) != BackendMode.firebase) {
     return const NoAuthService();
+  }
   final service = FirebaseAuthService(
     backend: ref.watch(firebaseBackendProvider),
     google: GoogleSignInTokenSource(
@@ -45,16 +46,24 @@ final Provider<AuthService> authServiceProvider = Provider<AuthService>((ref) {
   return service;
 });
 
-/// Asks for notification permission only when the user turns alerts on
-/// (off to on). No-op outside Firebase mode. Watch once near the app root.
+/// Asks for notification permission when alerts are on: when the user turns
+/// them on (off to on), and once per signed-in account when the settings first
+/// load already on (alerts default to on, so a fresh install would otherwise
+/// never ask and never register for push). No-op outside Firebase mode.
+/// Watch once near the app root.
 final alertsPermissionProvider = Provider<void>((ref) {
   if (ref.watch(backendModeProvider) != BackendMode.firebase) return;
+  final askedFor = <String>{};
   ref.listen(alertsProvider, (previous, next) {
     final before = previous?.value;
     final after = next.value;
-    if (before != null && !before.enabled && after != null && after.enabled) {
-      ref.read(pushRegistrarProvider).enableAlerts();
-    }
+    if (after == null || !after.enabled) return;
+    final turnedOn = before != null && !before.enabled;
+    final uid = ref.read(authUidProvider);
+    final firstLoadForAccount = uid != null && !askedFor.contains(uid);
+    if (!turnedOn && !firstLoadForAccount) return;
+    if (uid != null) askedFor.add(uid);
+    ref.read(pushRegistrarProvider).enableAlerts();
   });
 });
 

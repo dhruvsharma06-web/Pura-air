@@ -23,3 +23,12 @@ ai/models/*.pt
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.sim_keys_firebase.json
+*.telemetry*
+*-firebase-adminsdk-*.json
+**/*serviceAccount*.json
+.env.*
+!.env.example
+**/.env.*
+!**/.env.example
+tools/agent-monitor/

@@ -17,12 +17,19 @@ from pura_server.store.sqlite import MIGRATIONS, SqliteStore
 T0 = datetime(2026, 12, 2, 17, 0, 0, tzinfo=UTC)
 
 
-@pytest.fixture(params=["sqlite", pytest.param("firestore", marks=pytest.mark.firestore)])
+@pytest.fixture(params=["sqlite", "hybrid", pytest.param("firestore", marks=pytest.mark.firestore)])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Store]:
     if request.param == "sqlite":
         s: Store = SqliteStore(str(tmp_path / "s.db"))
         yield s
         s.close()
+        return
+    if request.param == "hybrid":
+        from pura_server.store.hybrid import HybridStore
+
+        h: Store = HybridStore(SqliteStore(str(tmp_path / "cloud.db")), SqliteStore(str(tmp_path / "hot.db")))
+        yield h
+        h.close()
         return
     from google.auth.credentials import AnonymousCredentials
     from google.cloud import firestore

@@ -33,13 +33,21 @@ final backendModeProvider = Provider<BackendMode>(
 );
 
 /// Override in tests with a fake repository.
+///
+/// In Firebase mode the repository is rebuilt for each signed-in account, so
+/// its cache (devices, readings) and everything that watches it (alerts,
+/// control overrides) can never carry one user's data over to the next.
 final airRepositoryProvider = Provider<AirRepository>((ref) {
   final repo = switch (ref.watch(backendModeProvider)) {
     BackendMode.demo => DemoRepository(),
     BackendMode.api => ApiRepository(),
-    BackendMode.firebase => ApiRepository(
-      tokenProvider: ref.watch(firebaseTokenProviderProvider),
-    ),
+    BackendMode.firebase => () {
+      ref.watch(authUidProvider);
+      return ApiRepository(
+        tokenProvider: ref.watch(firebaseTokenProviderProvider),
+        requireToken: true,
+      );
+    }(),
   };
   ref.onDispose(repo.dispose);
   return repo;
@@ -172,25 +180,52 @@ final actionErrorProvider = NotifierProvider<ActionError, ApiException?>(
 );
 
 class AlertsNotifier extends AsyncNotifier<AlertPrefs> {
-  @override
-  Future<AlertPrefs> build() => ref.watch(airRepositoryProvider).getAlerts();
+  int _seq = 0;
+  AlertPrefs? _confirmed;
+  Future<void> _queue = Future.value();
 
-  /// Optimistic save with rollback. Returns false (and reports the error via
-  /// [actionErrorProvider]) on failure.
-  Future<bool> save(AlertPrefs next) async {
-    final previous = state.value;
+  /// Why the latest save failed, for the Alerts box to show inline.
+  ApiException? lastError;
+
+  @override
+  Future<AlertPrefs> build() async {
+    final prefs = await ref.watch(airRepositoryProvider).getAlerts();
+    _confirmed = prefs;
+    return prefs;
+  }
+
+  /// Optimistic save. Saves are sent one at a time, in order, so a quick
+  /// switch then slider change can never land out of order. Only the newest
+  /// save decides what is shown; on failure it rolls back to the last value
+  /// the server confirmed, sets [lastError] and returns false.
+  Future<bool> save(AlertPrefs next) {
+    final seq = ++_seq;
+    final repo = ref.read(airRepositoryProvider);
     state = AsyncData(next);
-    try {
-      final saved = await ref.read(airRepositoryProvider).putAlerts(next);
-      if (ref.mounted) state = AsyncData(saved);
-      return true;
-    } catch (e) {
-      if (ref.mounted) {
-        if (previous != null) state = AsyncData(previous);
-        ref.read(actionErrorProvider.notifier).report(e);
+    lastError = null;
+    final done = Completer<bool>();
+    _queue = _queue.then((_) async {
+      // The account changed (provider rebuilt) while this save was queued.
+      if (!ref.mounted) return done.complete(false);
+      try {
+        final saved = await repo.putAlerts(next);
+        _confirmed = saved;
+        if (ref.mounted && seq == _seq) state = AsyncData(saved);
+        done.complete(true);
+      } catch (e) {
+        final superseded = seq != _seq;
+        if (ref.mounted && !superseded) {
+          lastError = e is ApiException
+              ? e
+              : ApiException('INTERNAL', e.toString(), cause: e);
+          final back = _confirmed;
+          if (back != null) state = AsyncData(back);
+        }
+        // A newer save is on its way and will decide the final value.
+        done.complete(superseded);
       }
-      return false;
-    }
+    });
+    return done.future;
   }
 }
 
@@ -335,8 +370,9 @@ class ControlActions extends Notifier<Map<String, ControlOverride>> {
     _chain[id] = (_chain[id] ?? Future<void>.value()).then((_) async {
       if (!ref.mounted) return done.complete(false);
       final cur = state[id];
-      if (cur == null || cur.seq != seq)
+      if (cur == null || cur.seq != seq) {
         return done.complete(true); // superseded
+      }
       final c = cur.controls;
       try {
         final result = await ref

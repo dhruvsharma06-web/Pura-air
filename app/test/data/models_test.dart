@@ -140,4 +140,63 @@ void main() {
     (j['forecast'] as Map)['threshold'] = {'aqi': 150, 'eta_min': null};
     expect(Snapshot.fromJson(j).forecast!.threshold!.etaMin, isNull);
   });
+
+  test('device list skips one bad record, throws if all are bad', () {
+    final bad = base()..remove('device_id');
+    final ok = Snapshot.listFromJson({'devices': [base(), bad]});
+    expect(ok.length, 1);
+    expect(ok.single.deviceId, 'PA-001');
+    expect(() => Snapshot.listFromJson({'devices': [bad]}), throwsA(anything));
+    expect(Snapshot.listFromJson({'devices': []}), isEmpty);
+  });
+
+  test('history drops points with null pm25', () {
+    final h = History.fromJson({
+      'range': '1h',
+      'bucket_s': 60,
+      'points': [
+        {'ts': '2026-12-02T17:00:00Z', 'pm25': null},
+        {'ts': '2026-12-02T17:01:00Z', 'pm25': 12.5},
+      ],
+    });
+    expect(h.points.length, 1);
+    expect(h.points.single.pm25, 12.5);
+  });
+
+  test('reported relays: real state wins while online, mismatch is flagged', () {
+    final plain = Snapshot.fromJson(base());
+    expect(plain.reported, isNull);
+    expect(plain.fanNow, isTrue); // falls back to what was asked
+    expect(plain.awaitingDevice, isFalse);
+
+    final j = base()
+      ..['reported'] = {'fan': false, 'mist': false, 'mode': 'SMART', 'at': '2026-12-02T17:00:02Z'};
+    final s = Snapshot.fromJson(j);
+    expect(s.reported!.mode, 'SMART');
+    expect(s.reported!.at.isUtc, isTrue);
+    expect(s.fanNow, isFalse);
+    expect(s.awaitingDevice, isTrue);
+    expect(Snapshot.fromJson(jsonDecode(jsonEncode(s.toJson()))), s);
+
+    final off = Snapshot.fromJson(j..['online'] = false);
+    expect(off.liveReport, isNull, reason: 'an offline report is not trusted');
+    expect(off.fanNow, isTrue);
+    expect(off.awaitingDevice, isFalse);
+
+    final agree = Snapshot.fromJson(base()
+      ..['reported'] = {'fan': true, 'mist': false, 'mode': null, 'at': '2026-12-02T17:00:02Z'});
+    expect(agree.awaitingDevice, isFalse);
+
+    // The mode is shared both ways, so the tile shows the chosen mode at once;
+    // an older report with another mode only means the unit has not caught up.
+    final power = Snapshot.fromJson(base()
+      ..['reported'] = {'fan': true, 'mist': true, 'mode': 'POWER', 'at': '2026-12-02T17:00:02Z'});
+    expect(power.modeNow, power.controls.mode);
+    expect(power.awaitingDevice, isTrue);
+    final manual = Snapshot.fromJson(base()
+      ..['controls'] = {'mode': 'MANUAL', 'fan': false, 'mist': false, 'updated_at': '2026-12-02T17:00:00Z', 'updated_by': 'user'}
+      ..['reported'] = {'fan': false, 'mist': false, 'mode': 'SMART', 'at': '2026-12-02T17:00:02Z'});
+    expect(manual.modeNow, ControlMode.manual, reason: 'Manual runs as Smart on the unit');
+    expect(manual.awaitingDevice, isFalse);
+  });
 }

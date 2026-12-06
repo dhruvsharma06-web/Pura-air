@@ -277,6 +277,18 @@ void main() {
       expect(await t.token(forceRefresh: true, rejected: fresh), isNull);
       expect(outs, 1);
     });
+
+    test('a 401 long after the last refresh refreshes again, no sign-out', () async {
+      final b = FakeBackend();
+      var outs = 0;
+      var now = DateTime(2026, 12, 6, 10);
+      final t = FirebaseTokenProvider(b, onSignOut: () async => outs++, clock: () => now);
+      final fresh = await t.token(forceRefresh: true, rejected: 'old');
+      now = now.add(const Duration(minutes: 30));
+      expect(await t.token(forceRefresh: true, rejected: fresh), 'fresh');
+      expect(b.forced, [true, true]);
+      expect(outs, 0);
+    });
   });
 
   group('config', () {

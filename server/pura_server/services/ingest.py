@@ -56,14 +56,20 @@ class IngestService:
         # Verify first so a valid device is never locked out by someone else's failures.
         # Failures are counted per (ip, device) and only affect that pair.
         fail_key = f"ingest-fail:{ip}:{device_id}"
+        ip_key = f"ingest-fail-ip:{ip}"
+        # Guessing many different ids from one address would cost a cloud read each.
+        if lim.available(ip_key, limits.ingest_fail_ip_per_min) < 1.0:
+            _, retry = lim.take(ip_key, limits.ingest_fail_ip_per_min)
+            raise rate_limited(retry)
         secrets_ = await self.svc.io(self.svc.store.get_secrets, device_id)
         stored = secrets_.key_hash if secrets_ else self.svc.dummy_hash
         ok = verify_secret(self.svc.pepper, key or "", stored)
         rec = await self.svc.io(self.svc.store.get_device, device_id) if (secrets_ and ok) else None
         if rec is None or (rec.source == "simulator" and not self.svc.settings.allow_simulator):
             allowed, retry = lim.take(fail_key, limits.ingest_fail_per_min)
-            if not allowed:
-                raise rate_limited(retry)
+            ip_allowed, ip_retry = lim.take(ip_key, limits.ingest_fail_ip_per_min)
+            if not allowed or not ip_allowed:
+                raise rate_limited(retry if not allowed else ip_retry)
             # Same answer for unknown device, wrong key and disabled simulator.
             raise ApiError(401, "UNAUTHORIZED", _BAD_CREDENTIALS)
         allowed, retry = lim.take(f"ingest:{device_id}", limits.ingest_per_min)
@@ -140,6 +146,30 @@ class IngestService:
             # Late or out-of-order: kept in history, never replaces the snapshot or touches controls.
             return {"status": "accepted", "duplicate": False, "controls": controls_reply(controls)}
 
+        # The snapshot key never runs ahead of the server clock, so a reading dated a few minutes
+        # early cannot make every honest later one look late. Ties among early ones keep their order.
+        key = to_ms(min(ts, now))
+        if live is not None and key <= live["ts_ms"]:
+            key = live["ts_ms"] + 1
+        try:
+            controls = await self._decide(rec, body, reading, ts, now, controls, pending, key)
+        except Exception:
+            # The reading is already stored and a retry would count as a duplicate: never fail it now.
+            log.exception("post-commit step failed", extra={"device_id": device_id})
+        return {"status": "accepted", "duplicate": False, "controls": controls_reply(controls)}
+
+    async def _decide(
+        self,
+        rec: DeviceRec,
+        body: ReadingIn,
+        reading: dict[str, Any],
+        ts: datetime,
+        now: datetime,
+        controls: dict[str, Any],
+        pending: list[tuple[str, dict[str, Any]]],
+        key: int,
+    ) -> dict[str, Any]:
+        store, device_id = self.svc.store, rec.id
         history = await self.svc.io(store.recent_readings, device_id, ts - HISTORY_WINDOW, ts)
         alert = await self._alert_threshold(rec)
         ai_out = await self.svc.ai.infer(history, ts, alert)
@@ -150,12 +180,12 @@ class IngestService:
             "forecast": (ai_out or {}).get("forecast"),
             "cause": (ai_out or {}).get("cause"),
         }
-        await self.svc.io(store.set_live_if_newer, device_id, {"ts_ms": to_ms(ts), **parts})
+        await self.svc.io(store.set_live_if_newer, device_id, {"ts_ms": key, **parts})
 
         if controls["mode"] == "SMART":
             controls = await self._auto(rec, parts, now, pending)
         pending.extend(await self.events.on_reading(rec, aqi, parts["forecast"], now))
-        return {"status": "accepted", "duplicate": False, "controls": controls_reply(controls)}
+        return controls
 
     async def _auto(
         self, rec: DeviceRec, parts: dict[str, Any], now: datetime, pending: list[tuple[str, dict[str, Any]]]

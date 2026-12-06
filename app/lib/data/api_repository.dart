@@ -31,12 +31,15 @@ class LocalTokenProvider implements AuthTokenProvider {
 
 const String kApiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:8000');
 
+/// How often the app asks for fresh readings. `--dart-define=POLL_SECONDS=n`.
+const int kPollSeconds = int.fromEnvironment('POLL_SECONDS', defaultValue: 2);
+
 class ApiRepository implements AirRepository {
   ApiRepository({
     String? baseUrl,
     AuthTokenProvider? tokenProvider,
     http.Client? client,
-    this.pollInterval = const Duration(seconds: 4),
+    this.pollInterval = const Duration(seconds: kPollSeconds),
     this.maxBackoff = const Duration(seconds: 30),
     this.timeout = const Duration(seconds: 10),
     this.offlineAfterFailures = 3,

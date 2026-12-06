@@ -79,7 +79,8 @@
         "reason": "PM2.5 is rising",
         "updated_at": "2026-12-02T16:58:30Z",
         "updated_by": "auto"
-      }
+      },
+      "reported": null
     },
     {
       "device_id": "PA-SIM-01",
@@ -160,7 +161,8 @@
         "reason": "Set by you",
         "updated_at": "2026-12-02T16:40:00Z",
         "updated_by": "user"
-      }
+      },
+      "reported": null
     }
   ]
 }

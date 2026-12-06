@@ -471,3 +471,48 @@ def test_forwarded_for_used_when_peer_is_trusted(make_env: Any, tmp_path: Any) -
     assert [bad("8.8.8.8") for _ in range(3)] == [401, 401, 429]
     assert bad("9.9.9.9") == 401  # a different client behind the proxy
     assert bad("7.7.7.7, 8.8.8.8, 10.0.0.9") == 429  # rightmost untrusted hop wins; client-supplied prefix ignored
+
+
+def test_many_unknown_ids_from_one_ip_are_throttled(make_env: Any) -> None:
+    from pura_server.ratelimit import Limits
+
+    env: Env = make_env(limits=Limits(ingest_fail_per_min=100, ingest_fail_ip_per_min=3))
+    calls: list[str] = []
+    real = env.store.get_secrets
+
+    def spy(device_id: str) -> Any:
+        calls.append(device_id)
+        return real(device_id)
+
+    env.store.get_secrets = spy  # type: ignore[method-assign]
+    codes = []
+    for i in range(6):
+        r = env.client.post(
+            f"/api/v1/devices/PA-NOPE{i}/readings", json={"pm25": 1, "pm10": 2}, headers={"X-Device-Key": "x"}
+        )
+        codes.append(r.status_code)
+    assert codes == [401, 401, 401, 429, 429, 429]
+    assert len(calls) == 3  # throttled ids never reached the store
+
+
+def test_failure_after_commit_still_accepts_and_retry_is_duplicate(make_env: Any, auth_a: dict[str, str]) -> None:
+    env: Env = make_env()
+    dev = claimed(env, auth_a)
+
+    async def boom(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("events down")
+
+    env.app.state.event_service.on_reading = boom
+    r = env.post_reading(dev, 20, 30, timestamp=ms(T0))
+    assert (
+        r.status_code == 202 and r.json()["duplicate"] is False and set(r.json()["controls"]) == {"mode", "fan", "mist"}
+    )
+    assert env.store.recent_readings(dev.id, T0 - timedelta(hours=1), T0 + timedelta(hours=1))
+
+
+def test_reading_dated_ahead_does_not_freeze_the_snapshot(env: Env, auth_a: dict[str, str]) -> None:
+    dev = claimed(env, auth_a)
+    assert env.post_reading(dev, 20, 30, timestamp=ms(T0 + timedelta(minutes=9))).status_code == 202
+    env.clock.advance(seconds=60)
+    assert env.post_reading(dev, 55, 60, timestamp=ms(env.clock())).status_code == 202
+    assert snap(env, dev, auth_a)["reading"]["pm25"] == 55

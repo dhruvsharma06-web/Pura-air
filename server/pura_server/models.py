@@ -190,6 +190,15 @@ class ControlsOut(BaseModel):
     updated_by: Literal["auto", "user", "device"]
 
 
+class ReportedOut(BaseModel):
+    """Relay state as reported by the hardware itself (real devices only)."""
+
+    fan: bool
+    mist: bool
+    mode: Literal["ECO", "POWER", "SMART"] | None
+    at: str
+
+
 class SnapshotOut(BaseModel):
     device_id: str
     name: str
@@ -203,6 +212,7 @@ class SnapshotOut(BaseModel):
     forecast: ForecastOut | None
     cause: CauseOut | None
     controls: ControlsOut
+    reported: ReportedOut | None = None
 
 
 class DevicesOut(BaseModel):

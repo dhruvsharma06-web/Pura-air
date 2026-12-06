@@ -174,8 +174,8 @@ class _Hero extends StatelessWidget {
               bottom: 0,
               child: DeviceStage(
                 aqi: a.value,
-                fan: s.controls.fan,
-                mist: s.controls.mist,
+                fan: s.fanNow,
+                mist: s.mistNow,
                 online: s.online,
                 child: Semantics(
                   container: true,

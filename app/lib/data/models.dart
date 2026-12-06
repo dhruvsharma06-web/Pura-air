@@ -4,6 +4,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 /// Thrown when JSON does not match the contract.
 class ModelParseException implements FormatException {
   ModelParseException(this.message, [this.path = '']);
@@ -569,6 +571,37 @@ class Controls extends _Value {
       };
 }
 
+/// Relay state the purifier itself reports (real devices only). It can differ
+/// from [Controls], which is what was asked for, until the device applies it.
+class Reported extends _Value {
+  const Reported({required this.fan, required this.mist, required this.at, this.mode});
+
+  final bool fan;
+  final bool mist;
+
+  /// The mode the device's own screen shows: ECO, POWER or SMART, if known.
+  final String? mode;
+
+  /// Server time when the device last reported this.
+  final DateTime at;
+
+  factory Reported.fromJson(Object? json, [String path = 'reported']) {
+    final j = _asMap(json, path);
+    return Reported(
+      fan: _reqBool(j, 'fan', path),
+      mist: _reqBool(j, 'mist', path),
+      mode: _optStr(j, 'mode', path),
+      at: _reqDt(j, 'at', path),
+    );
+  }
+
+  /// True when the device runs the relays the way [c] asks.
+  bool matches(Controls c) => fan == c.fan && mist == c.mist;
+
+  @override
+  Map<String, dynamic> toJson() => {'fan': fan, 'mist': mist, 'mode': mode, 'at': _iso(at)};
+}
+
 class Snapshot extends _Value {
   const Snapshot({
     required this.deviceId,
@@ -583,6 +616,7 @@ class Snapshot extends _Value {
     this.aqi,
     this.forecast,
     this.cause,
+    this.reported,
   });
 
   final String deviceId;
@@ -597,6 +631,36 @@ class Snapshot extends _Value {
   final Forecast? forecast;
   final Cause? cause;
   final Controls controls;
+
+  /// What the hardware says its relays are doing; null for simulators.
+  final Reported? reported;
+
+  /// The device's own report, only while it is online.
+  Reported? get liveReport => online ? reported : null;
+
+  /// Whether the fan and mist are really running: the device's own report
+  /// when there is one, otherwise what was asked for.
+  bool get fanNow => liveReport?.fan ?? controls.fan;
+  bool get mistNow => liveReport?.mist ?? controls.mist;
+
+  /// The mode the unit must run for [controls]: Manual is Smart on the unit,
+  /// with the chosen fan and mist sent as its Smart decision.
+  String get unitModeWanted =>
+      controls.mode == ControlMode.manual ? 'SMART' : controls.mode.wire;
+
+  /// The mode to highlight. The mode is shared with the unit both ways
+  /// (RTDB state/mode): a tap reaches the unit in about 3 s and a press on
+  /// the unit's screen comes back the same way, so the stored mode is the
+  /// unit's mode and the tile can switch at once.
+  ControlMode get modeNow => controls.mode;
+
+  /// True while the device reports a mode or relays that differ from what was
+  /// asked.
+  bool get awaitingDevice {
+    final r = liveReport;
+    if (r == null) return false;
+    return !r.matches(controls) || (r.mode != null && r.mode != unitModeWanted);
+  }
 
   factory Snapshot.fromJson(Object? json, [String path = 'snapshot']) {
     final j = _asMap(json, path);
@@ -614,6 +678,7 @@ class Snapshot extends _Value {
           j['forecast'] == null ? null : Forecast.fromJson(j['forecast'], _p(path, 'forecast')),
       cause: j['cause'] == null ? null : Cause.fromJson(j['cause'], _p(path, 'cause')),
       controls: Controls.fromJson(_req(j, 'controls', path), _p(path, 'controls')),
+      reported: j['reported'] == null ? null : Reported.fromJson(j['reported'], _p(path, 'reported')),
     );
   }
 
@@ -630,6 +695,7 @@ class Snapshot extends _Value {
         forecast: forecast,
         cause: cause,
         controls: controls ?? this.controls,
+        reported: reported,
       );
 
   @override
@@ -646,14 +712,26 @@ class Snapshot extends _Value {
         'forecast': forecast?.toJson(),
         'cause': cause?.toJson(),
         'controls': controls.toJson(),
+        'reported': reported?.toJson(),
       };
 
   static List<Snapshot> listFromJson(Object? json) {
     final j = _asMap(json, 'response');
     final list = _reqList(j, 'devices', 'response');
-    return List.unmodifiable([
-      for (var i = 0; i < list.length; i++) Snapshot.fromJson(list[i], 'devices[$i]'),
-    ]);
+    final out = <Snapshot>[];
+    Object? firstError;
+    for (var i = 0; i < list.length; i++) {
+      try {
+        out.add(Snapshot.fromJson(list[i], 'devices[$i]'));
+      } catch (e) {
+        firstError ??= e;
+        debugPrint('Skipping bad device record devices[$i]: $e');
+      }
+    }
+    if (out.isEmpty && list.isNotEmpty) {
+      throw firstError!;
+    }
+    return List.unmodifiable(out);
   }
 }
 
@@ -717,7 +795,10 @@ class History extends _Value {
       range: HistoryRange.parse(_reqStr(j, 'range', 'history')),
       bucketSeconds: _reqInt(j, 'bucket_s', 'history'),
       points: List.unmodifiable([
-        for (var i = 0; i < pts.length; i++) HistoryPoint.fromJson(pts[i], 'points[$i]'),
+        for (var i = 0; i < pts.length; i++)
+          // Empty buckets arrive with pm25: null; there is nothing to chart.
+          if (pts[i]['pm25'] != null)
+            HistoryPoint.fromJson(pts[i], 'points[$i]'),
       ]),
     );
   }

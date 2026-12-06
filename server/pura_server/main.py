@@ -39,14 +39,17 @@ def build_store(settings: Settings) -> Store:
         from pura_server.store.sqlite import SqliteStore
 
         return SqliteStore(settings.sqlite_path)
-    return _firestore_store(settings)
+    from pura_server.store.hybrid import HybridStore
+    from pura_server.store.sqlite import SqliteStore
+
+    # A separate file, so local dev data and cloud devices never mix.
+    return HybridStore(_firestore_store(settings), SqliteStore(settings.sqlite_path + ".telemetry"))
 
 
-def _firestore_store(settings: Settings) -> Store:
+def init_firebase(settings: Settings) -> None:
+    """Start the Firebase Admin SDK once (Firestore and/or the Realtime Database bridge)."""
     import firebase_admin
-    from firebase_admin import credentials, firestore
-
-    from pura_server.store.firestore import FirestoreStore
+    from firebase_admin import credentials
 
     if not firebase_admin._apps:
         cred = (
@@ -56,6 +59,14 @@ def _firestore_store(settings: Settings) -> Store:
         )
         opts = {"databaseURL": settings.firebase_database_url} if settings.firebase_database_url else None
         firebase_admin.initialize_app(cred, opts)
+
+
+def _firestore_store(settings: Settings) -> Store:
+    from firebase_admin import firestore
+
+    from pura_server.store.firestore import FirestoreStore
+
+    init_firebase(settings)
     return FirestoreStore(firestore.client())
 
 
@@ -111,8 +122,13 @@ def create_app(
     events = EventService(svc)
     ingest_service = IngestService(svc, events)
     if bridge is None:
-        use_rtdb = settings.store == "firestore" and settings.firebase_database_url
-        bridge = RtdbBridge(svc, ingest_service, FirebaseRtdb()) if use_rtdb else NullBridge()
+        # The hardware bridge runs whenever a Realtime Database is configured. In sqlite mode this lets a
+        # local server drive a real device: only devices/{id}/controls and /forecast are written to Firebase.
+        if settings.firebase_database_url:
+            init_firebase(settings)
+            bridge = RtdbBridge(svc, ingest_service, FirebaseRtdb())
+        else:
+            bridge = NullBridge()
     svc.bridge = bridge
 
     @contextlib.asynccontextmanager
@@ -124,6 +140,10 @@ def create_app(
             for t in tasks:
                 t.cancel()
             await svc.drain()
+            try:
+                await svc.bridge.close()
+            except Exception as exc:  # never block shutdown
+                log.warning("bridge close failed", extra={"error": type(exc).__name__})
             svc.ai.shutdown()
 
     app = FastAPI(

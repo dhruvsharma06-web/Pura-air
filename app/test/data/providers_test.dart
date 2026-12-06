@@ -28,6 +28,22 @@ class TestRepo extends DemoRepository {
   }
 }
 
+/// Demo repository whose alert writes can be held open, in order.
+class AlertsRepo extends DemoRepository {
+  AlertsRepo()
+      : super(now: () => DateTime.utc(2026, 12, 2, 12), latency: Duration.zero, tickInterval: const Duration(hours: 1));
+
+  final List<Completer<void>> gates = [];
+  final List<int> sent = [];
+
+  @override
+  Future<AlertPrefs> putAlerts(AlertPrefs prefs) async {
+    sent.add(prefs.aqiThreshold);
+    if (gates.isNotEmpty) await gates.removeAt(0).future;
+    return super.putAlerts(prefs);
+  }
+}
+
 Future<ProviderContainer> boot(TestRepo repo) async {
   SharedPreferences.setMockInitialValues({});
   final c = ProviderContainer(overrides: [airRepositoryProvider.overrideWithValue(repo)]);
@@ -139,7 +155,30 @@ void main() {
     repo.simulateErrors = true;
     expect(await n.save(initial.copyWith(aqiThreshold: 300)), isFalse);
     expect(c.read(alertsProvider).value!.aqiThreshold, 100);
-    expect(c.read(actionErrorProvider)!.code, 'UPSTREAM_UNAVAILABLE');
+    expect(n.lastError!.code, 'UPSTREAM_UNAVAILABLE');
+    // Shown inline in the Alerts box, not as a second snackbar.
+    expect(c.read(actionErrorProvider), isNull);
+  });
+
+  test('quick alert saves are sent in order and the newest wins', () async {
+    final repo = AlertsRepo();
+    final c = ProviderContainer(overrides: [airRepositoryProvider.overrideWithValue(repo)]);
+    addTearDown(c.dispose);
+    c.listen(alertsProvider, (_, _) {});
+    final initial = await c.read(alertsProvider.future);
+    final n = c.read(alertsProvider.notifier);
+    final gate = Completer<void>();
+    repo.gates.add(gate);
+    final first = n.save(initial.copyWith(aqiThreshold: 120));
+    final second = n.save(initial.copyWith(aqiThreshold: 180));
+    await Future<void>.delayed(Duration.zero);
+    expect(repo.sent, [120], reason: 'second waits for the first');
+    expect(c.read(alertsProvider).value!.aqiThreshold, 180);
+    gate.complete();
+    expect(await first, isTrue);
+    expect(await second, isTrue);
+    expect(repo.sent, [120, 180]);
+    expect(c.read(alertsProvider).value!.aqiThreshold, 180);
   });
 
   test('connection status stream starts with current state', () async {

@@ -22,7 +22,7 @@ Single worker only: rate limits and per-device ordering locks are in-process.
 
 ## Hardware bridge (CONTRACT v2.0)
 In firebase mode with `FIREBASE_DATABASE_URL` set, `RtdbBridge` polls `devices/{id}` every 5 s (counter change = proof of life,
-server time for readings), writes `controls/mode` and the SMART `forecast` node, and applies device-screen mode changes.
+server time for readings), writes `state/mode` and the SMART `forecast` node, and applies device-screen mode changes read from `state/mode`.
 Local mode uses `NullBridge`. Modes: SMART (engine.decide), ECO (fan), POWER (fan+mist), MANUAL (user relays).
 Note: SQLite migration 1 was edited in place for v2.0; delete any older local `pura_air.db`.
 

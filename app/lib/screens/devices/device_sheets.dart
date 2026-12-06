@@ -305,6 +305,7 @@ class _AddDeviceSheetState extends ConsumerState<AddDeviceSheet> {
       _server = null;
     });
     final repo = ref.read(airRepositoryProvider);
+    final selected = ref.read(selectedDeviceIdProvider.notifier);
     try {
       final snap = _shared
           ? await repo.join(_code.text.trim().toUpperCase())
@@ -314,7 +315,7 @@ class _AddDeviceSheetState extends ConsumerState<AddDeviceSheet> {
               name: _name.text.trim(),
               room: _room,
             );
-      ref.read(selectedDeviceIdProvider.notifier).select(snap.deviceId);
+      selected.select(snap.deviceId);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
@@ -528,6 +529,7 @@ class _ManageDeviceSheetState extends ConsumerState<ManageDeviceSheet> {
       await ref
           .read(airRepositoryProvider)
           .removeMember(widget.deviceId, m.uid);
+      if (!mounted) return;
       await _loadMembers();
     } catch (e) {
       if (mounted) setState(() => _peopleError = friendly(e));

@@ -48,6 +48,7 @@ class DeviceService:
             "forecast": live.get("forecast"),
             "cause": live.get("cause"),
             "controls": {k: c.get(k) for k in ("mode", "fan", "mist", "reason", "updated_at", "updated_by")},
+            "reported": self.svc.bridge.reported(rec.id),
         }
 
     async def _snap(self, rec: DeviceRec, uid: str) -> dict[str, Any]:

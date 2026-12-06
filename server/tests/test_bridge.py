@@ -160,17 +160,17 @@ def test_mode_mapping_pushed_to_device(make_env: Any, auth_a: dict[str, str]) ->
     node = lambda: rt.tree["devices"]["PA-RT1"]  # noqa: E731
 
     put({"mode": "ECO"})
-    assert node()["controls"]["mode"] == "ECO" and "forecast" not in node()
+    assert node()["state"]["mode"] == "ECO" and "forecast" not in node() and "controls" not in node()
     put({"mode": "POWER"})
-    assert node()["controls"]["mode"] == "POWER"
+    assert node()["state"]["mode"] == "POWER"
     put({"mode": "MANUAL", "fan": True, "mist": False})
-    assert node()["controls"]["mode"] == "SMART"  # MANUAL is SMART + user's relays
+    assert node()["state"]["mode"] == "SMART"  # MANUAL is SMART + user's relays
     fc = node()["forecast"]
     assert fc["fan"] is True and fc["mist"] is False and isinstance(fc["calculated_at"], int)
     put({"mode": "MANUAL", "fan": False, "mist": True})
     assert node()["forecast"]["fan"] is False and node()["forecast"]["mist"] is True
     put({"mode": "SMART"})
-    assert node()["controls"]["mode"] == "SMART"
+    assert node()["state"]["mode"] == "SMART"
 
 
 def test_smart_forecast_node_carries_engine_decision(make_env: Any, auth_a: dict[str, str]) -> None:
@@ -180,34 +180,49 @@ def test_smart_forecast_node_carries_engine_decision(make_env: Any, auth_a: dict
         poll(env, bridge)
     fc = rt.tree["devices"]["PA-RT1"]["forecast"]
     assert fc["fan"] is True and fc["aqi_10min"] >= 100 and fc["aqi_30min"] >= 100
-    assert rt.tree["devices"]["PA-RT1"]["controls"]["mode"] == "SMART"
+    assert rt.tree["devices"]["PA-RT1"]["state"]["mode"] == "SMART"
     assert snap(env, auth_a)["controls"]["updated_by"] == "auto"
 
 
 def test_device_screen_mode_change_wins_once(make_env: Any, auth_a: dict[str, str]) -> None:
     env, bridge, rt, dev = make(make_env, auth_a)
+    state = rt._node("devices/PA-RT1/state", create=True)
     env.client.put(
         f"/api/v1/devices/{dev.id}/controls", json={"mode": "MANUAL", "fan": False, "mist": False}, headers=auth_a
     )
-    rt.tree["devices"]["PA-RT1"]["controls"] = {"mode": "POWER", "source": "device"}
+    assert state["mode"] == "SMART"
+    state["mode"] = "POWER"  # pressed on the device's screen
     poll(env, bridge)
     c = snap(env, auth_a)["controls"]
     assert (c["mode"], c["fan"], c["mist"], c["updated_by"]) == ("POWER", True, True, "device")
-    assert rt.tree["devices"]["PA-RT1"]["controls"]["source"] == "server"  # acknowledged
     writes_before = len(rt.writes)
-    poll(env, bridge)  # nothing new to apply
+    poll(env, bridge)  # nothing new to apply, and the device's choice is not written back over
     assert snap(env, auth_a)["controls"]["updated_at"] == c["updated_at"] and len(rt.writes) == writes_before
-    # device switches back to SMART while the app had MANUAL stored
+    assert state["mode"] == "POWER"
+    # the device goes back to SMART while the app had MANUAL stored: the user's relays stay
     env.client.put(
         f"/api/v1/devices/{dev.id}/controls", json={"mode": "MANUAL", "fan": True, "mist": False}, headers=auth_a
     )
-    rt.tree["devices"]["PA-RT1"]["controls"] = {"mode": "SMART", "source": "device"}
+    assert state["mode"] == "SMART"
+    state["mode"] = "ECO"
+    poll(env, bridge)
+    state["mode"] = "SMART"
     poll(env, bridge)
     c = snap(env, auth_a)["controls"]
     assert c["mode"] == "SMART" and c["updated_by"] == "device"
-    rt.tree["devices"]["PA-RT1"]["controls"] = {"mode": "BOGUS", "source": "device"}
+    state["mode"] = "BOGUS"
     poll(env, bridge)
     assert snap(env, auth_a)["controls"]["mode"] == "SMART"
+
+
+def test_server_start_keeps_manual_when_device_is_already_smart(make_env: Any, auth_a: dict[str, str]) -> None:
+    env, bridge, rt, dev = make(make_env, auth_a)
+    env.client.put(
+        f"/api/v1/devices/{dev.id}/controls", json={"mode": "MANUAL", "fan": True, "mist": False}, headers=auth_a
+    )
+    bridge._mode_written.clear()  # type: ignore[union-attr]  # as after a server restart
+    poll(env, bridge)
+    assert snap(env, auth_a)["controls"]["mode"] == "MANUAL"
 
 
 def test_rtdb_failures_are_isolated(make_env: Any, auth_a: dict[str, str]) -> None:
@@ -282,3 +297,95 @@ def test_firebase_rtdb_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
     assert rt.get("devices/x") == {"a": 1}
     rt.update("devices/x/controls", {"mode": "ECO"})
     assert calls == [("get", "devices/x", None), ("update", "devices/x/controls", {"mode": "ECO"})]
+
+
+def test_sqlite_mode_with_database_url_runs_the_bridge(tmp_path: Any, make_env: Any, monkeypatch: Any) -> None:
+    import pura_server.main as main_mod
+
+    inits: list[str | None] = []
+    monkeypatch.setattr(main_mod, "init_firebase", lambda s: inits.append(s.firebase_database_url))
+    s = make_settings(tmp_path).model_copy(update={"firebase_database_url": "https://example-rtdb.test"})
+    env: Env = make_env(settings=s)
+    assert isinstance(env.app.state.svc.bridge, RtdbBridge)
+    assert inits == ["https://example-rtdb.test"]
+
+
+def test_device_reported_relays_reach_the_snapshot(make_env: Any, auth_a: dict[str, str]) -> None:
+    env, bridge, rt, dev = make(make_env, auth_a)
+    snap_of = lambda: env.client.get(f"/api/v1/devices/{dev.id}", headers=auth_a).json()  # noqa: E731
+    state = rt._node("devices/PA-RT1/state", create=True)
+    state.update({"fan": True, "mist": False, "mode": "SMART", "current_mode": "PURIFICATION"})
+    rt.device_writes_sensors("PA-RT1", 1)
+    poll(env, bridge)
+    assert snap_of()["reported"] is None  # baseline poll: device not yet proven alive
+    rt.device_writes_sensors("PA-RT1", 2)
+    poll(env, bridge)
+    rep = snap_of()["reported"]
+    assert rep["fan"] is True and rep["mist"] is False and rep["mode"] == "SMART" and rep["at"].endswith("Z")
+    state.update({"fan": False, "mist": True, "mode": "WEIRD"})
+    rt.device_writes_sensors("PA-RT1", 3)
+    poll(env, bridge)
+    rep = snap_of()["reported"]
+    assert rep["fan"] is False and rep["mist"] is True and rep["mode"] is None
+    state.update({"fan": "yes"})  # junk from the device is ignored, last good value kept
+    rt.device_writes_sensors("PA-RT1", 4)
+    poll(env, bridge)
+    assert snap_of()["reported"]["mist"] is True and snap_of()["reported"]["fan"] is False
+
+
+def test_mode_goes_to_state_mode_and_relays_come_first(make_env: Any, auth_a: dict[str, str]) -> None:
+    env, bridge, rt, dev = make(make_env, auth_a)
+    env.client.put(f"/api/v1/devices/{dev.id}/controls", json={"mode": "ECO"}, headers=auth_a)
+    rt.writes.clear()
+    r = env.client.put(
+        f"/api/v1/devices/{dev.id}/controls", json={"mode": "MANUAL", "fan": False, "mist": False}, headers=auth_a
+    )
+    assert r.status_code == 200
+    paths = [p for p, _ in rt.writes]
+    assert paths.index("devices/PA-RT1/forecast") < paths.index("devices/PA-RT1/state")  # relays set before mode
+    assert ("devices/PA-RT1/state", {"mode": "SMART"}) in rt.writes  # only the mode is touched in state
+    fc = rt.tree["devices"]["PA-RT1"]["forecast"]
+    assert fc["fan"] is False and fc["mist"] is False and fc["v"] == "p3a-1"
+
+
+def test_a_poll_that_overlaps_our_write_does_not_undo_it(make_env: Any, auth_a: dict[str, str]) -> None:
+    env, bridge, rt, dev = make(make_env, auth_a)
+    env.client.put(f"/api/v1/devices/{dev.id}/controls", json={"mode": "ECO"}, headers=auth_a)
+    bridge._mode_gen["PA-RT1"] = bridge._mode_gen.get("PA-RT1", 0)  # type: ignore[union-attr]
+    stale = {"state": {"mode": "POWER"}}
+    real_get = rt.get
+
+    def get_then_write(path: str) -> Any:  # the read returns old data, then our write lands
+        bridge._bump("PA-RT1")  # type: ignore[union-attr]
+        return stale if path == "devices/PA-RT1" else real_get(path)
+
+    rt.get = get_then_write  # type: ignore[method-assign]
+    poll(env, bridge)
+    rt.get = real_get  # type: ignore[method-assign]
+    assert snap(env, auth_a)["controls"]["mode"] == "ECO"
+
+
+def test_another_app_changing_the_mode_is_followed_not_fought(make_env: Any, auth_a: dict[str, str]) -> None:
+    env, bridge, rt, dev = make(make_env, auth_a)
+    snap_of = lambda: env.client.get(f"/api/v1/devices/{dev.id}", headers=auth_a).json()  # noqa: E731
+    env.client.put(f"/api/v1/devices/{dev.id}/controls", json={"mode": "ECO"}, headers=auth_a)
+    poll(env, bridge)  # our own write is not mistaken for someone else's
+    assert snap_of()["controls"]["mode"] == "ECO"
+    rt.tree["devices"]["PA-RT1"]["state"]["mode"] = "POWER"
+    writes = len(rt.writes)
+    poll(env, bridge)
+    assert snap_of()["controls"]["mode"] == "POWER"
+    poll(env, bridge)
+    assert rt.tree["devices"]["PA-RT1"]["state"]["mode"] == "POWER"  # not overwritten back to ECO
+    assert not [w for w in rt.writes[writes:] if w[0].endswith("/state")]
+
+
+def test_close_leaves_relays_off(make_env: Any, auth_a: dict[str, str]) -> None:
+    env, bridge, rt, dev = make(make_env, auth_a)
+    env.client.put(
+        f"/api/v1/devices/{dev.id}/controls", json={"mode": "MANUAL", "fan": True, "mist": True}, headers=auth_a
+    )
+    assert rt.tree["devices"]["PA-RT1"]["forecast"]["mist"] is True
+    env.client.portal.call(bridge.close)  # type: ignore[union-attr]
+    fc = rt.tree["devices"]["PA-RT1"]["forecast"]
+    assert fc["fan"] is False and fc["mist"] is False

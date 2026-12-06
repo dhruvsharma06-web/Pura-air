@@ -213,10 +213,15 @@ void main() {
     final r = demo();
     final t0 = r.simTime;
     final sub = r.watchDevices().listen((_) {});
-    await Future<void>.delayed(const Duration(milliseconds: 80));
+    int ticks() => r.simTime.difference(t0).inSeconds ~/ 20;
+    // Wait for ticks, not a fixed time, so a slow machine cannot flake.
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (ticks() <= 2 && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     await sub.cancel();
-    final ticks = r.simTime.difference(t0).inSeconds ~/ 20;
-    expect(ticks, greaterThan(2));
+    expect(ticks(), greaterThan(2));
+    expect(r.simTime.difference(t0).inSeconds % 20, 0, reason: 'whole 20 s steps');
     final t1 = r.simTime;
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(r.simTime, t1);

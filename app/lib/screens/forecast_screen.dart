@@ -8,6 +8,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../data/air_repository.dart';
 import '../data/models.dart';
+import '../data/naqi.dart';
 import '../design/glass.dart';
 import '../design/tokens.dart';
 import '../state/providers.dart';
@@ -71,7 +72,25 @@ class _NextHour extends ConsumerWidget {
     if (f == null || r == null || f.points.isEmpty) {
       return const StateBox(
         title: 'Learning this room',
-        body: 'The forecast starts after about 20 minutes of readings.',
+        body: 'The forecast starts after about 15 minutes of readings.',
+      );
+    }
+    final offline = !s.online;
+    // Compare two server times (latest reading vs forecast), never the phone
+    // clock, so a phone with a wrong clock cannot hide a good forecast.
+    final latest = s.reading?.ts ?? s.lastSeen;
+    final old =
+        latest != null &&
+        latest.toUtc().difference(f.generatedAt.toUtc()) >
+            const Duration(minutes: 10);
+    if (offline || old) {
+      return StateBox(
+        title: offline
+            ? 'Forecast paused — device offline'
+            : 'Forecast is out of date',
+        body: offline
+            ? 'It will update when the device is back online.'
+            : 'A new forecast will show up soon.',
       );
     }
     final t = context.air;
@@ -81,10 +100,16 @@ class _NextHour extends ConsumerWidget {
             .value
             ?.points ??
         const <HistoryPoint>[];
-    final past = [
-      for (final p in hist) (p.ts.difference(r.ts).inSeconds / 60, p.pm25),
-    ].where((e) => e.$1 >= -60 && e.$1 < 0).toList()..add((0.0, r.pm25));
-    final last = f.points.last;
+    // Everything here is India AQI (CPCB), the same number as the home screen.
+    final nowAqi = s.aqi?.value ?? naqi(r.pm25, r.pm10).value;
+    final past =
+        [
+            for (final p in hist)
+              (p.ts.difference(r.ts).inSeconds / 60, p.aqiValue),
+          ].where((e) => e.$1 >= -60 && e.$1 < 0).toList()
+          ..add((0.0, nowAqi.toDouble()));
+    final steps = aheadSteps(f.points, pm25: r.pm25, pm10: r.pm10);
+    final last = steps.last;
     final line = switch (f.trend) {
       Trend.rising => 'Likely to rise',
       Trend.falling => 'Likely to clear',
@@ -97,20 +122,21 @@ class _NextHour extends ConsumerWidget {
           Text(line, style: context.type.headlineMedium),
           const SizedBox(height: Gap.xs),
           Text(
-            'PM2.5 may be ${last.pm25Low.round()} to ${last.pm25High.round()} '
-            'in ${last.horizonMin} minutes.',
+            last.low == last.high
+                ? 'AQI may be about ${last.aqi} in ${last.h} minutes.'
+                : 'AQI may be ${last.low} to ${last.high} in ${last.h} minutes.',
             style: context.type.bodyMedium,
           ),
           const SizedBox(height: Gap.l),
           Semantics(
             label:
-                'PM2.5 chart. Now ${r.pm25.round()}. '
-                '${f.points.map((p) => 'In ${p.horizonMin} minutes ${p.pm25.round()}').join('. ')}.',
+                'AQI chart. Now $nowAqi. '
+                '${steps.map((p) => 'In ${p.h} minutes ${p.aqi}').join('. ')}.',
             child: SizedBox(
               height: 210,
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _FanPainter(past, f.points, t, context.type),
+                  painter: _FanPainter(past, steps, t, context.type),
                 ),
               ),
             ),
@@ -118,9 +144,9 @@ class _NextHour extends ConsumerWidget {
           const SizedBox(height: Gap.l),
           Row(
             children: [
-              for (var i = 0; i < f.points.length; i++) ...[
+              for (var i = 0; i < steps.length; i++) ...[
                 if (i > 0) Container(width: 1, height: 44, color: t.hairline),
-                Expanded(child: _Step(p: f.points[i])),
+                Expanded(child: _Step(p: steps[i])),
               ],
             ],
           ),
@@ -141,23 +167,53 @@ extension on Forecast {
   }
 }
 
+/// One forecast step in AQI: the model's value and its likely range.
+typedef Ahead = ({int h, int aqi, int low, int high});
+
+/// Forecast points as AQI. The model forecasts PM2.5; the AQI uses the same
+/// rule as the model (PM10 = PM2.5 + today's coarse dust), so the middle value
+/// is exactly the model's own AQI and the range comes from its PM2.5 range.
+@visibleForTesting
+List<Ahead> aheadSteps(
+  List<ForecastPoint> points, {
+  required double pm25,
+  required double pm10,
+}) {
+  final coarse = math.max(0.0, pm10 - pm25);
+  int aqiOf(double pm) =>
+      naqi(math.max(0.0, pm), math.max(0.0, pm) + coarse).value;
+  return [
+    for (final p in points)
+      (
+        h: p.horizonMin,
+        aqi: p.aqi,
+        low: math.min(aqiOf(p.pm25Low), p.aqi),
+        high: math.max(aqiOf(p.pm25High), p.aqi),
+      ),
+  ];
+}
+
+extension on HistoryPoint {
+  double get aqiValue => (aqi ?? naqi(pm25, pm10).value).toDouble();
+}
+
 class _Step extends StatelessWidget {
   const _Step({required this.p});
-  final ForecastPoint p;
+  final Ahead p;
 
   @override
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     child: Column(
       children: [
-        Text('${p.horizonMin} min', style: context.type.labelMedium),
+        Text('${p.h} min', style: context.type.labelMedium),
         const SizedBox(height: 2),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             AqiDot(p.aqi, size: 10),
             const SizedBox(width: 6),
-            Text('${p.pm25.round()}', style: context.type.titleLarge),
+            Text('${p.aqi}', style: context.type.titleLarge),
           ],
         ),
       ],
@@ -169,7 +225,7 @@ class _Step extends StatelessWidget {
 class _FanPainter extends CustomPainter {
   _FanPainter(this.past, this.future, this.t, this.type);
   final List<(double, double)> past;
-  final List<ForecastPoint> future;
+  final List<Ahead> future;
   final AirTokens t;
   final TextTheme type;
 
@@ -179,8 +235,8 @@ class _FanPainter extends CustomPainter {
     final plot = Rect.fromLTRB(left, 6, s.width - 4, s.height - bottom);
     final hi = [
       ...past.map((e) => e.$2),
-      ...future.map((e) => e.pm25High),
-      20.0,
+      ...future.map((e) => e.high.toDouble()),
+      50.0,
     ].reduce(math.max);
     final step = niceStep(hi / 3);
     final top = (hi / step).ceil() * step;
@@ -216,10 +272,10 @@ class _FanPainter extends CustomPainter {
     final up = [Offset(x(0), y(now))], low = [Offset(x(0), y(now))];
     final mid = [Offset(x(0), y(now))];
     for (final p in future) {
-      final m = p.horizonMin.toDouble();
-      up.add(Offset(x(m), y(p.pm25High)));
-      low.add(Offset(x(m), y(p.pm25Low)));
-      mid.add(Offset(x(m), y(p.pm25)));
+      final m = p.h.toDouble();
+      up.add(Offset(x(m), y(p.high.toDouble())));
+      low.add(Offset(x(m), y(p.low.toDouble())));
+      mid.add(Offset(x(m), y(p.aqi.toDouble())));
     }
     final band = smoothPath(up)
       ..lineTo(low.last.dx, low.last.dy)
@@ -415,13 +471,14 @@ class _Past extends ConsumerWidget {
         style: context.type.bodyMedium,
       );
     }
-    final peak = pts.reduce((a, b) => a.pm25 >= b.pm25 ? a : b);
-    final mean = pts.map((e) => e.pm25).reduce((a, b) => a + b) / pts.length;
+    final peak = pts.reduce((a, b) => a.aqiValue >= b.aqiValue ? a : b);
+    final mean =
+        pts.map((e) => e.aqiValue).reduce((a, b) => a + b) / pts.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'PM2.5 averaged ${mean.round()}, peak ${peak.pm25.round()} at '
+          'AQI averaged ${mean.round()}, peak ${peak.aqiValue.round()} at '
           '${_fmt(peak.ts, range)}.',
           style: context.type.bodyMedium,
         ),
@@ -496,7 +553,8 @@ class _PastChartState extends State<_PastChart> {
           child: Text(
             hit == null
                 ? 'Touch the chart to read a point'
-                : '${_fmt(hit.ts, widget.range)}:  ${hit.pm25.round()} µg/m³',
+                : '${_fmt(hit.ts, widget.range)}:  AQI ${hit.aqiValue.round()}'
+                      '  (PM2.5 ${hit.pm25.round()} µg/m³)',
             style: hit == null
                 ? context.type.bodySmall
                 : context.type.labelMedium!.copyWith(color: context.air.ink),
@@ -556,7 +614,7 @@ class _PastPainter extends CustomPainter {
     final plot = Rect.fromLTRB(left, 8, s.width - 4, s.height - 22);
     final a = pts.first.ts.millisecondsSinceEpoch;
     final b = pts.last.ts.millisecondsSinceEpoch;
-    final hi = math.max(20.0, pts.map((e) => e.pm25).reduce(math.max));
+    final hi = math.max(50.0, pts.map((e) => e.aqiValue).reduce(math.max));
     final step = niceStep(hi / 3);
     final top = (hi / step).ceil() * step;
     double x(DateTime d) =>
@@ -600,7 +658,7 @@ class _PastPainter extends CustomPainter {
     final runs = <List<Offset>>[[]];
     for (var i = 0; i < pts.length; i++) {
       if (i > 0 && pts[i].ts.difference(pts[i - 1].ts) > gap) runs.add([]);
-      runs.last.add(Offset(x(pts[i].ts), y(pts[i].pm25)));
+      runs.last.add(Offset(x(pts[i].ts), y(pts[i].aqiValue)));
     }
     for (final run in runs.where((r) => r.length > 1)) {
       final line = smoothPath(run);
@@ -629,7 +687,7 @@ class _PastPainter extends CustomPainter {
       );
     }
     if (hit != null) {
-      final o = Offset(x(hit!.ts), y(hit!.pm25));
+      final o = Offset(x(hit!.ts), y(hit!.aqiValue));
       c.drawLine(
         Offset(o.dx, plot.top),
         Offset(o.dx, plot.bottom),
